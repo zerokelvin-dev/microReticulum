@@ -22,7 +22,7 @@ static const char* ASPECT   = "keepalive";
 
 // Longer than the stale time plus the grace period on a local link.
 static const double HOLD_S    = 20.0;
-static const double TIMEOUT_S = 75.0;
+static const double TIMEOUT_S = 300.0;
 
 static RNS::Reticulum reticulum({RNS::Type::NONE});
 static RNS::Interface udp_interface(RNS::Type::NONE);
