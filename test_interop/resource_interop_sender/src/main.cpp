@@ -135,7 +135,7 @@ int main() {
 	printf("[cpp] waiting for announce from %s.%s...\n", APP_NAME, ASPECT);
 
 	start_time = RNS::Utilities::OS::time();
-	const double TIMEOUT_SECONDS = 60.0;
+	const double TIMEOUT_SECONDS = 300.0;
 
 	while (!transfer_done) {
 		reticulum.loop();
