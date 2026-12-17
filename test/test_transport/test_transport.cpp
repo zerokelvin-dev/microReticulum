@@ -721,7 +721,14 @@ void test_link_watchdog_stale_then_close() {
 	RNS::Identity remote_id(true);
 	RNS::Destination remote_dest(remote_id, RNS::Type::Destination::OUT,
 		RNS::Type::Destination::SINGLE, "test", "watchdog_stale");
+	// Link request stamping defers an initiator's keys until a stamped key is
+	// mined; this test gives the link keys by hand, so make it unstamped.
+	const double lr_cost = RNS::Transport::stamp_lr_cost();
+	RNS::Transport::set_stamp_values(RNS::Type::Transport::DESTINATION_VALUE, RNS::Type::Transport::PR_VALUE, 0,
+		RNS::Type::Transport::DESTINATION_COST, RNS::Type::Transport::PR_COST);
 	RNS::Link link(remote_dest, nullptr, on_watchdog_link_closed);
+	RNS::Transport::set_stamp_values(RNS::Type::Transport::DESTINATION_VALUE, RNS::Type::Transport::PR_VALUE, lr_cost,
+		RNS::Type::Transport::DESTINATION_COST, RNS::Type::Transport::PR_COST);
 
 	// Give the link keys, as a proof would, so it can encrypt its LINKCLOSE.
 	RNS::Bytes peer_pub = remote_id.get_public_key();
