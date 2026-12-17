@@ -19,8 +19,6 @@
 #include "Random.h"
 #include "X25519.h"
 
-#include <Curve25519.h>
-
 #include <math.h>
 #include <string.h>
 
@@ -323,8 +321,8 @@ namespace {
 	rounds = 0;
 	while (true) {
 		// Clamp the private scalar per RFC 7748 before evaluating the
-		// public key, and store the clamped bytes as prv. Curve25519::eval
-		// uses the scalar as-is (it only masks the high bit), while key
+		// public key, and store the clamped bytes as prv. The key is built
+		// from the scalar as-is (it only masks the high bit), while key
 		// reconstruction from the stored private bytes clamps (and Python
 		// X25519PrivateKey.generate returns clamped scalars too) — an
 		// unclamped scalar here would make the mined public key mismatch
@@ -335,7 +333,9 @@ namespace {
 		scalar[0] &= 0xF8;
 		scalar[31] = (scalar[31] & 0x7F) | 0x40;
 		prv = Bytes(scalar, 32);
-		Curve25519::eval(pub.writable(32), scalar, 0);
+		// Through X25519PrivateKey rather than Curve25519 directly, so ports
+		// that swap the X25519 backend (SolarOS) need no change here.
+		pub = X25519PrivateKey::from_private_bytes(prv)->public_key()->public_bytes();
 		if (always_valid || !be_less(target.data() + 1, sha256(material + pub).data(), 32)) {
 			value = stamp_value(material, pub);
 			return true;
