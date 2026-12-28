@@ -48,3 +48,20 @@ const Bytes RNS::Cryptography::sha512(const Bytes& data) {
 	//TRACEF("Cryptography::sha512: hash: %s", hash.toHex().c_str());
 	return hash;
 }
+
+struct RNS::Cryptography::SHA256Prefix::State {
+	SHA256 prefix;
+	SHA256 trial;
+};
+
+RNS::Cryptography::SHA256Prefix::SHA256Prefix(const Bytes& prefix) : _state(new State()) {
+	_state->prefix.update(prefix.data(), prefix.size());
+}
+
+RNS::Cryptography::SHA256Prefix::~SHA256Prefix() = default;
+
+void RNS::Cryptography::SHA256Prefix::digest(const uint8_t* suffix, size_t size, uint8_t hash[32]) {
+	_state->trial = _state->prefix;
+	_state->trial.update(suffix, size);
+	_state->trial.finalize(hash, 32);
+}

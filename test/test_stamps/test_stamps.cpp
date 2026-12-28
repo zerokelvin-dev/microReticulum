@@ -1,6 +1,7 @@
 #include <unity.h>
 
 #include "microReticulum/Bytes.h"
+#include "microReticulum/Cryptography/Hashes.h"
 #include "microReticulum/Cryptography/Stamps.h"
 #include "microReticulum/Cryptography/X25519.h"
 
@@ -116,6 +117,24 @@ void testPythonGeneratedStamp() {
 	TEST_ASSERT_FALSE(Cryptography::Stamps::stamp_valid(stamp, 12.0, material));
 }
 
+void testHashPrefix() {
+	// Prefix lengths on both sides of the SHA-256 block and padding limits,
+	// each used twice: a digest must not disturb the stored prefix
+	const uint8_t suffixes[2][14] = {{1, 2, 3}, {0xff, 0xfe}};
+	const size_t lengths[] = {0, 1, 41, 42, 50, 63, 64, 65, 90, 128};
+	for (size_t length : lengths) {
+		Bytes data;
+		for (size_t i = 0; i < length; ++i) data.append((uint8_t)i);
+		Cryptography::SHA256Prefix prefix(data);
+		for (const auto& suffix : suffixes) {
+			uint8_t digest[32];
+			prefix.digest(suffix, sizeof(suffix), digest);
+			Bytes expected = Cryptography::sha256(data + Bytes(suffix, sizeof(suffix)));
+			TEST_ASSERT_EQUAL_HEX8_ARRAY(expected.data(), digest, sizeof(digest));
+		}
+	}
+}
+
 void testMineStamp() {
 	// Cost 8 requires on average 256 trials
 	Bytes stamp;
@@ -191,6 +210,7 @@ int runUnityTests(void) {
 	RUN_TEST(testStampValues);
 	RUN_TEST(testPythonGeneratedStamp);
 	RUN_TEST(testPythonStampedKey);
+	RUN_TEST(testHashPrefix);
 	RUN_TEST(testMineStamp);
 	RUN_TEST(testMineStampedKey);
 	RUN_TEST(testAbort);

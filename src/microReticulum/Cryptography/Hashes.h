@@ -17,10 +17,23 @@
 #include "../Bytes.h"
 
 #include <stdint.h>
+#include <memory>
 
 namespace RNS { namespace Cryptography {
 
 	const Bytes sha256(const Bytes& data);
 	const Bytes sha512(const Bytes& data);
+
+	// SHA-256 of a fixed prefix followed by a varying suffix. The prefix is
+	// hashed once, so each digest() only costs the blocks after it.
+	class SHA256Prefix {
+	public:
+		explicit SHA256Prefix(const Bytes& prefix);
+		~SHA256Prefix();
+		void digest(const uint8_t* suffix, size_t size, uint8_t hash[32]);
+	private:
+		struct State;
+		std::unique_ptr<State> _state;
+	};
 
 } }
