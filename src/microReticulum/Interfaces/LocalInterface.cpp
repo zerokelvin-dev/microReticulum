@@ -10,6 +10,8 @@
  */
 #include "LocalInterface.h"
 
+#ifdef RNS_HAS_LOCAL_INTERFACE
+
 #include "../Log.h"
 #include "../Transport.h"
 #include "../Type.h"
@@ -319,3 +321,5 @@ namespace Interfaces {
 
 }
 }
+
+#endif // RNS_HAS_LOCAL_INTERFACE

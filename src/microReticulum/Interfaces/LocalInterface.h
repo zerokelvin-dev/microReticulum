@@ -20,6 +20,11 @@
  */
 #pragma once
 
+// These interfaces need POSIX sockets. Toolchains without them (nRF52) get
+// neither class, and RNS_HAS_LOCAL_INTERFACE stays undefined.
+#if __has_include(<sys/socket.h>) && __has_include(<arpa/inet.h>)
+#define RNS_HAS_LOCAL_INTERFACE 1
+
 #include "../Interface.h"
 #include "../Bytes.h"
 #include "HDLC.h"
@@ -135,3 +140,5 @@ namespace Interfaces {
 
 }
 }
+
+#endif // POSIX sockets
