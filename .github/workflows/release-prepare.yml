@@ -15,7 +15,7 @@ name: Prepare Release
 #   RELEASE_ANTHROPIC_API_KEY        Anthropic API key. Used when the token
 #                                    isn't set.
 #
-#   gh workflow run release-prepare.yml --ref master -f version=0.5.1
+#   gh workflow run release-prepare.yml --ref main -f version=0.5.1
 
 on:
   workflow_dispatch:
@@ -119,7 +119,7 @@ jobs:
       - name: Show how to open the release PR
         run: |
           prev=$(jq -r .previous_tag release/work/meta.json)
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...$BRANCH?expand=1&title=Release%20$VERSION"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1&title=Release%20$VERSION"
           echo "::notice title=Open the release PR::$url"
           {
             echo "## Release $VERSION is ready for review"
@@ -134,7 +134,7 @@ jobs:
             echo '```bash'
             echo "git fetch origin $BRANCH"
             echo "git show origin/$BRANCH:release/$VERSION/RELEASE_NOTES.md | \\"
-            echo "  gh pr create --base master --head $BRANCH --title \"Release $VERSION\" --body-file -"
+            echo "  gh pr create --base main --head $BRANCH --title \"Release $VERSION\" --body-file -"
             echo '```'
             echo
             echo "### Generated release notes"

@@ -5,12 +5,12 @@ name: Tag Release
 # as the tag message, and a draft GitHub Release to publish by hand.
 #
 # Manual re-run (e.g. if the automatic run failed):
-#   gh workflow run release-tag.yml --ref master -f version=0.5.1
+#   gh workflow run release-tag.yml --ref main -f version=0.5.1
 
 on:
   pull_request:
     types: [closed]
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
