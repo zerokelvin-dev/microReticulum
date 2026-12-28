@@ -157,7 +157,7 @@ int main() {
 	local_identity = RNS::Identity();
 	RNS::Transport::register_announce_handler(announce_handler);
 
-	const double TIMEOUT_S = 30.0;
+	const double TIMEOUT_S = 300.0;
 	const double start = RNS::Utilities::OS::time();
 
 	while (true) {
