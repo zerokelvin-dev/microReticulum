@@ -685,6 +685,19 @@ static void on_watchdog_link_closed(RNS::Link& link) {
 	watchdog_closed_count++;
 }
 
+// Link request stamping defers an initiator's keys, and sending its request,
+// until a stamped key is mined. How many loop() calls that takes is down to
+// chance, so the watchdog tests use an unstamped link, which starts at once.
+static RNS::Link unstamped_watchdog_link(const RNS::Destination& destination) {
+	const double lr_cost = RNS::Transport::stamp_lr_cost();
+	RNS::Transport::set_stamp_values(RNS::Type::Transport::DESTINATION_VALUE, RNS::Type::Transport::PR_VALUE, 0,
+		RNS::Type::Transport::DESTINATION_COST, RNS::Type::Transport::PR_COST);
+	RNS::Link link(destination, nullptr, on_watchdog_link_closed);
+	RNS::Transport::set_stamp_values(RNS::Type::Transport::DESTINATION_VALUE, RNS::Type::Transport::PR_VALUE, lr_cost,
+		RNS::Type::Transport::DESTINATION_COST, RNS::Type::Transport::PR_COST);
+	return link;
+}
+
 // A link request that is never answered times out. Transport::jobs() runs the
 // watchdog for pending links, so this goes through Reticulum::loop().
 void test_link_watchdog_pending_timeout() {
@@ -694,7 +707,7 @@ void test_link_watchdog_pending_timeout() {
 	RNS::Identity remote_id(true);
 	RNS::Destination remote_dest(remote_id, RNS::Type::Destination::OUT,
 		RNS::Type::Destination::SINGLE, "test", "watchdog_pending");
-	RNS::Link link(remote_dest, nullptr, on_watchdog_link_closed);
+	RNS::Link link = unstamped_watchdog_link(remote_dest);
 	TEST_ASSERT_EQUAL(RNS::Type::Link::PENDING, link.status());
 
 	// Not timed out yet: the link stays pending.
@@ -721,14 +734,7 @@ void test_link_watchdog_stale_then_close() {
 	RNS::Identity remote_id(true);
 	RNS::Destination remote_dest(remote_id, RNS::Type::Destination::OUT,
 		RNS::Type::Destination::SINGLE, "test", "watchdog_stale");
-	// Link request stamping defers an initiator's keys until a stamped key is
-	// mined; this test gives the link keys by hand, so make it unstamped.
-	const double lr_cost = RNS::Transport::stamp_lr_cost();
-	RNS::Transport::set_stamp_values(RNS::Type::Transport::DESTINATION_VALUE, RNS::Type::Transport::PR_VALUE, 0,
-		RNS::Type::Transport::DESTINATION_COST, RNS::Type::Transport::PR_COST);
-	RNS::Link link(remote_dest, nullptr, on_watchdog_link_closed);
-	RNS::Transport::set_stamp_values(RNS::Type::Transport::DESTINATION_VALUE, RNS::Type::Transport::PR_VALUE, lr_cost,
-		RNS::Type::Transport::DESTINATION_COST, RNS::Type::Transport::PR_COST);
+	RNS::Link link = unstamped_watchdog_link(remote_dest);
 
 	// Give the link keys, as a proof would, so it can encrypt its LINKCLOSE.
 	RNS::Bytes peer_pub = remote_id.get_public_key();
