@@ -3,9 +3,9 @@ name: PlatformIO CI
 on:
   workflow_dispatch: # This enables the "Run workflow" button in the UI
   push:
-    branches: [ "master" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "main" ]
 
 jobs:
   test:

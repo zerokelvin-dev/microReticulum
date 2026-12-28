@@ -36,13 +36,13 @@ Notes on the subscription option:
 ## From the command line
 
 ```bash
-gh workflow run release-prepare.yml --ref master -f version=0.5.1
+gh workflow run release-prepare.yml --ref main -f version=0.5.1
 gh run watch                          # wait for Prepare Release to finish
 
 # Open the PR, using the generated release notes as its description
 git fetch origin release/0.5.1
 git show origin/release/0.5.1:release/0.5.1/RELEASE_NOTES.md | \
-  gh pr create --base master --head release/0.5.1 --title "Release 0.5.1" --body-file -
+  gh pr create --base main --head release/0.5.1 --title "Release 0.5.1" --body-file -
 
 gh pr view release/0.5.1 --web       # review and edit, then merge:
 gh pr merge release/0.5.1 --squash
@@ -55,9 +55,9 @@ gh release edit 0.5.1 --draft=false   # publish the draft release
 
 - **Prepare Release failed before pushing the branch.** Fix the cause and run it again. The generator's input and output are uploaded as the `release-<version>` workflow artifact, so you can inspect what it produced.
 - **You want to regenerate a release branch.** Delete the `release/<version>` branch (`git push origin --delete release/<version>`) and run Prepare Release again. It refuses to overwrite an existing branch.
-- **The branch was merged without a PR, or Tag Release didn't run.** Start it by hand from `master` before anything else is pushed, because it tags the latest commit on the branch you run it from:
+- **The branch was merged without a PR, or Tag Release didn't run.** Start it by hand from `main` before anything else is pushed, because it tags the latest commit on the branch you run it from:
   ```bash
-  gh workflow run release-tag.yml --ref master -f version=0.5.1
+  gh workflow run release-tag.yml --ref main -f version=0.5.1
   ```
 
 ## Previewing locally
