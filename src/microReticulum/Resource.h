@@ -94,6 +94,7 @@ namespace RNS {
 
 	public:
 		// Static creation entry points
+		static bool transfer_size_acceptable(size_t transfer_size);
 		static void reject(const Packet& advertisement_packet);
 		static Resource accept(const Packet& advertisement_packet, Callbacks::concluded callback = nullptr, Callbacks::progress progress_callback = nullptr, const Bytes& request_id = {Bytes::NONE});
 
@@ -158,6 +159,9 @@ namespace RNS {
 		const Bytes& data() const;
 		Type::Resource::status status() const;
 		size_t size() const;
+		// Python Resource.link: the link this resource is transferring over
+		// (needed by resource-concluded callbacks to attribute a sender).
+		const Link& get_link() const;
 		size_t total_size() const;
 		bool is_response() const;
 		bool initiator() const;

@@ -20,7 +20,7 @@ set -u
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY_RNS="${PY_RNS:-/Users/chad/python/Reticulum-latest}"
-TIMEOUT_S="${TIMEOUT_S:-90}"
+TIMEOUT_S="${TIMEOUT_S:-300}"
 
 RECV="$REPO_ROOT/test_interop/python_resource_receiver.py"
 SENDER="$REPO_ROOT/test_interop/resource_interop_sender/.pio/build/native17/program"

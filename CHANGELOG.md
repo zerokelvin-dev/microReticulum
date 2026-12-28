@@ -2,9 +2,31 @@
 
 ## Added
 
+### Resource
+
+* Added a limit on the transfer size accepted from a resource advertisement. `Resource::accept()` sized its parts list and hashmap from the advertised size before checking it; it now rejects an advertisement claiming an empty transfer, or more than one segment can hold (`Type::Resource::MAX_TRANSFER_SIZE`), before allocating anything. The `RNS_RESOURCE_MAX_TRANSFER_SIZE` build option lowers the limit.
+
 ### Transport
 
+* Added support for RNS 1.6.0+ proof-of-work stamps, enabled and enforced by default to match RNS 1.6.2: announces carry a detached 14-byte stamp plus the announced link request cost in a trailing extension payload, path requests carry a stamp extension, and link request initiators defer key generation until a stamped X25519 key carrying the announced link cost has been mined. Unstamped or under-stamped announces, path requests and link requests are dropped.
+* Added `Transport::queue_destination_stamp()`, `Transport::queue_link_stamp()` and a cooperative background stamp miner in `Transport::jobs()` bounded by `RNS_STAMP_BUDGET` milliseconds per tick, so proof-of-work mining never blocks the main loop on constrained devices.
+* Added `Transport::set_stamp_values()` runtime knobs (`destination_value`, `pr_value`, `lr_cost`, `destination_cost`, `pr_cost`) for lowering stamp costs on constrained devices at the cost of compatibility with stamp-enforcing peers; defaults match RNS 1.6.2 (`DESTINATION_VALUE` 25.0, `PR_VALUE` 15.8, `LR_COST` 12.5, `DESTINATION_COST` 23.5, `PR_COST` 15.8).
+* Added `Destination::set_stamp_value()`/`target_stamp_value()` and `Destination::set_link_cost()`/`link_cost()` for per-destination stamp targets and announced link request costs.
+* Added `Identity::recall_stamp_value()` and `Identity::recall_link_cost()` for reading the last-heard announce stamp value and announced link request cost of a destination.
 * Added an optional packet-carrying `AnnounceHandler::received_announce(destination_hash, announced_identity, app_data, packet)` overload, giving handlers the receiving interface, hop count and signal quality of the announce. Its default forwards to the existing three-argument callback, so existing handlers are unchanged.
+
+### Cryptography
+
+* Added the `Cryptography::Stamps` module implementing the RNS fixed-point (8.8 TAB grid) stamp cost machinery: `target_from_cost`, `stamp_value`, `stamp_valid`, `mine_stamp` and `mine_stamped_key`, cross-validated against Python RNS 1.6.2 reference vectors.
+
+### Persistence
+
+* Added persistence of mined destination announce stamps under `stamps/`, so a restart does not re-mine the proof-of-work. Persistence follows the `RNS_PERSIST_KNOWN_DESTINATIONS` gate and stamps are re-validated against the required cost on load.
+## Changed
+
+### Link
+
+* Changed single-packet request responses to reach the response callback as raw msgpack, as responses received as a resource already do. `RequestReceipt::get_response()` used to return a single-packet `bin` response without its msgpack header, and an empty response for any other type.
 
 # microReticulum v0.5.1
 

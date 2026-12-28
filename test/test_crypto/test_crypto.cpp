@@ -6,6 +6,7 @@
 #include "microReticulum/Utilities/Crc.h"
 #include "microReticulum/Cryptography/HMAC.h"
 #include "microReticulum/Cryptography/PKCS7.h"
+#include "microReticulum/Cryptography/Token.h"
 
 #include <string.h>
 #include <vector>
@@ -263,7 +264,7 @@ void testIdentityExternalKeys() {
 
 void testDirectAnnounceValidate() {
 	RNS::Bytes raw;
-	raw.assignHex("0100f083a7f4b00d799808c44a4634bba7d7006afd960bf3b01801a2e88b2ce1f7040817dc1b6bffa366b103468f3988e0db7f00dc1fdc15fa7fd31a34a02207cfb4d26e11e57504e43686ec7fad84774bec88fd68805f2ea383c8d6f6c39824652e00698fd5fd1088b38832f247a9daebf017d8bfe641882d9fe9b37cf49a97402b7e3d8bec61b4950d39c0996588dd0288bf6a7a0a4390bb331bd82704b618f107cf8bf2230f");
+	raw.assignHex("01001ca51f8ef219f9ec2836989bedf8f94f00ea82d820a754c794aaa294721649b23d605b6c43256e5562122ba7e275253f2351b7273ef6c1cbb20f967de4a5afbb6185163826b2fc9bedc125994493a7714bde18f49467e824469f326844232df4006b13abb528a94fcbcf54ecb8e020702c5a12cc22bc20e2adfc2429de4884a979c3062292668ae86dbd289865b276b54af5605e93355af12901eb142717d40e690e3703084b6f6e6e69636869776120616e6f6e796d6f7573205065657221c100e7aa7ec50f4604ce88c61c628dae800c");
 	RNS::Packet packet(raw);
 	packet.unpack();
 	TEST_ASSERT_TRUE(RNS::Identity::validate_announce(packet));
@@ -271,7 +272,7 @@ void testDirectAnnounceValidate() {
 
 void testRebroadcastAnnounceValidate() {
 	RNS::Bytes raw;
-	raw.assignHex("510139745d39d5108615635d433d6cb14803f083a7f4b00d799808c44a4634bba7d7006afd960bf3b01801a2e88b2ce1f7040817dc1b6bffa366b103468f3988e0db7f00dc1fdc15fa7fd31a34a02207cfb4d26e11e57504e43686ec7fad84774bec88fd68805f2ea383c8d6f6c39824652e00698fd5fd1088b38832f247a9daebf017d8bfe641882d9fe9b37cf49a97402b7e3d8bec61b4950d39c0996588dd0288bf6a7a0a4390bb331bd82704b618f107cf8bf2230f");
+	raw.assignHex("510139745d39d5108615635d433d6cb148031ca51f8ef219f9ec2836989bedf8f94f00ea82d820a754c794aaa294721649b23d605b6c43256e5562122ba7e275253f2351b7273ef6c1cbb20f967de4a5afbb6185163826b2fc9bedc125994493a7714bde18f49467e824469f326844232df4006b13abb528a94fcbcf54ecb8e020702c5a12cc22bc20e2adfc2429de4884a979c3062292668ae86dbd289865b276b54af5605e93355af12901eb142717d40e690e3703084b6f6e6e69636869776120616e6f6e796d6f7573205065657221c100e7aa7ec50f4604ce88c61c628dae800c");
 	RNS::Packet packet(raw);
 	packet.unpack();
 	TEST_ASSERT_TRUE(RNS::Identity::validate_announce(packet));
@@ -279,7 +280,7 @@ void testRebroadcastAnnounceValidate() {
 
 void testDirectRatchetAnnounceValidate() {
 	RNS::Bytes raw;
-	raw.assignHex("21003dc438c85235151be9a59020807930d200a3dc290f674385c482eeac8da9108c20d5d30b9d20680d2a39bf3d95d6fcb04f1e2bd080869ca0b7f3ca0271205899635b94e19f2463b77e5c4f60e82287ab5e6ec60bc318e2c0f0d9087a321643c100698fd5f11045f113f98185b9f5b01de11f59f21848f7244bcbc54bfe5bad99f3a6e0d2264b78687aa12e62b9ad581161acc9202bcce4978bdc68a73595e908b2396c8152c689d6c3abf99081dd00727f4744caaf76aaf7978c3866e31577c6e6c066830092c40e416e6f6e796d6f75732050656572c0");
+	raw.assignHex("2100a52cfe3145b34b01fdba73be95f61d81007f3e292b537a5c7599b9207d5bbabba9802e98477c466db3d8544f0457d3b05b475e7d2deb7c09742f5614e3b3c652cdaea173cbdfe745076911997b44c35d0ede18f49467e824469f32f51ba03fae006b13ac63a7d7664990d70a66582e097c86a85f649b5a69bafa98575ddcb902b48dab8144a6857dbf15b1d1cc440d48f686f6f9aa4f5e21ee401433745e36e5b25149ff2f0728133bf002bf45056b62947a178d9ea738218c185a9a5264a70da0ee6dc5004b6f6e6e69636869776120616e6f6e796d6f7573205065657221c10041439fddc0f5c12f29782f318538800c");
 	RNS::Packet packet(raw);
 	packet.unpack();
 	TEST_ASSERT_TRUE(RNS::Identity::validate_announce(packet));
@@ -287,10 +288,101 @@ void testDirectRatchetAnnounceValidate() {
 
 void testRebroadcastRatchetAnnounceValidate() {
 	RNS::Bytes raw;
-	raw.assignHex("710139745d39d5108615635d433d6cb148033dc438c85235151be9a59020807930d200a3dc290f674385c482eeac8da9108c20d5d30b9d20680d2a39bf3d95d6fcb04f1e2bd080869ca0b7f3ca0271205899635b94e19f2463b77e5c4f60e82287ab5e6ec60bc318e2c0f0d9087a321643c100698fd5f11045f113f98185b9f5b01de11f59f21848f7244bcbc54bfe5bad99f3a6e0d2264b78687aa12e62b9ad581161acc9202bcce4978bdc68a73595e908b2396c8152c689d6c3abf99081dd00727f4744caaf76aaf7978c3866e31577c6e6c066830092c40e416e6f6e796d6f75732050656572c0");
+	raw.assignHex("710139745d39d5108615635d433d6cb14803a52cfe3145b34b01fdba73be95f61d81007f3e292b537a5c7599b9207d5bbabba9802e98477c466db3d8544f0457d3b05b475e7d2deb7c09742f5614e3b3c652cdaea173cbdfe745076911997b44c35d0ede18f49467e824469f32f51ba03fae006b13ac63a7d7664990d70a66582e097c86a85f649b5a69bafa98575ddcb902b48dab8144a6857dbf15b1d1cc440d48f686f6f9aa4f5e21ee401433745e36e5b25149ff2f0728133bf002bf45056b62947a178d9ea738218c185a9a5264a70da0ee6dc5004b6f6e6e69636869776120616e6f6e796d6f7573205065657221c10041439fddc0f5c12f29782f318538800c");
 	RNS::Packet packet(raw);
 	packet.unpack();
 	TEST_ASSERT_TRUE(RNS::Identity::validate_announce(packet));
+}
+
+// Unpad must refuse anything it can't strip without reading or cutting past
+// the buffer: an empty input, or a pad length longer than the block or the
+// data. A pad length of zero strips nothing, as in Python's unpad().
+void testPKCS7UnpadRejectsBadPadding() {
+	const auto rejected = [](const RNS::Bytes& data) {
+		RNS::Bytes copy(data);
+		try {
+			RNS::Cryptography::PKCS7::inplace_unpad(copy);
+		}
+		catch (const std::exception&) {
+			return true;
+		}
+		return false;
+	};
+	TEST_ASSERT_TRUE(rejected(RNS::Bytes()));
+	uint8_t block[16] = {0};
+	block[15] = 17;
+	TEST_ASSERT_TRUE(rejected(RNS::Bytes(block, sizeof(block))));
+	const uint8_t short_data[3] = {0, 0, 4};
+	TEST_ASSERT_TRUE(rejected(RNS::Bytes(short_data, sizeof(short_data))));
+	block[15] = 4;
+	TEST_ASSERT_FALSE(rejected(RNS::Bytes(block, sizeof(block))));
+	block[15] = 0;
+	TEST_ASSERT_FALSE(rejected(RNS::Bytes(block, sizeof(block))));
+}
+
+// IV, ciphertext and an HMAC the sender computed itself, as anyone who
+// chose an ephemeral key can for a token addressed to a known identity.
+static RNS::Bytes forged_token(const RNS::Bytes& key, size_t ciphertext_len) {
+	RNS::Bytes token;
+	uint8_t* body = token.writable(16 + ciphertext_len);
+	memset(body, 0x5a, 16 + ciphertext_len);
+	const RNS::Bytes signing_key = key.left(key.size() / 2);
+	token.append(RNS::Cryptography::HMAC::generate(signing_key, token)->digest());
+	return token;
+}
+
+// A token whose HMAC checks out but whose ciphertext is empty or not a
+// whole number of blocks is refused with an exception.
+void testTokenRejectsShortCiphertext() {
+	for (size_t key_len : {32, 64}) {
+		RNS::Bytes key;
+		uint8_t* k = key.writable(key_len);
+		for (size_t i = 0; i < key_len; i++) k[i] = uint8_t(i);
+		RNS::Cryptography::Token token(key);
+		for (size_t ciphertext_len : {0, 1, 15, 17}) {
+			bool refused = false;
+			try {
+				token.decrypt(forged_token(key, ciphertext_len));
+			}
+			catch (const std::exception&) {
+				refused = true;
+			}
+			TEST_ASSERT_TRUE(refused);
+		}
+	}
+}
+
+// Round trip at every length around a block boundary.
+void testTokenRoundTrip() {
+	RNS::Bytes key;
+	uint8_t* k = key.writable(64);
+	for (size_t i = 0; i < 64; i++) k[i] = uint8_t(255 - i);
+	RNS::Cryptography::Token token(key);
+	for (size_t len = 0; len <= 33; len++) {
+		RNS::Bytes plaintext;
+		for (size_t i = 0; i < len; i++) plaintext.append(uint8_t(i));
+		const RNS::Bytes encrypted = token.encrypt(plaintext);
+		TEST_ASSERT_EQUAL_size_t(0, (encrypted.size() - 48) % 16);
+		const RNS::Bytes decrypted = token.decrypt(encrypted);
+		TEST_ASSERT_EQUAL_size_t(len, decrypted.size());
+		if (len > 0) {
+			TEST_ASSERT_EQUAL_MEMORY(plaintext.data(), decrypted.data(), len);
+		}
+	}
+}
+
+// PKCS#7 fills every pad byte with the pad length, as Python's pad() does.
+void testPKCS7PadBytes() {
+	for (size_t len = 0; len <= RNS::Cryptography::PKCS7::BLOCKSIZE; len++) {
+		RNS::Bytes bytes;
+		for (size_t i = 0; i < len; i++) bytes.append(uint8_t('a'));
+		RNS::Bytes padded = RNS::Cryptography::PKCS7::pad(bytes);
+		const size_t padlen = padded.size() - len;
+		TEST_ASSERT_TRUE(padlen >= 1 && padlen <= RNS::Cryptography::PKCS7::BLOCKSIZE);
+		for (size_t i = len; i < padded.size(); i++) {
+			TEST_ASSERT_EQUAL_UINT8(padlen, padded.data()[i]);
+		}
+	}
 }
 
 void setUp(void) {
@@ -305,6 +397,10 @@ int runUnityTests(void) {
     UNITY_BEGIN();
 	RUN_TEST(testHMAC);
 	RUN_TEST(testPKCS7);
+	RUN_TEST(testPKCS7UnpadRejectsBadPadding);
+	RUN_TEST(testTokenRejectsShortCiphertext);
+	RUN_TEST(testTokenRoundTrip);
+	RUN_TEST(testPKCS7PadBytes);
 	RUN_TEST(testCrc8);
 	RUN_TEST(testCrc32);
 	RUN_TEST(testIncrementalCrc32);

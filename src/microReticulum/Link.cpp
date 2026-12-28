@@ -25,6 +25,7 @@
 #include "Cryptography/HKDF.h"
 #include "Cryptography/Token.h"
 #include "Cryptography/Random.h"
+#include "Cryptography/Stamps.h"
 #include "Utilities/OS.h"
 
 #define MSGPACK_DEBUGLOG_ENABLE 0
@@ -169,21 +170,67 @@ Link::Link(const Destination& destination /*= {Type::NONE}*/, Callbacks::establi
 		_object->_expected_hops = Transport::hops_to(_object->_destination.hash());
 		_object->_establishment_timeout = Reticulum::get_instance().get_first_hop_timeout(destination.hash());
 		_object->_establishment_timeout += ESTABLISHMENT_TIMEOUT_PER_HOP * std::max((uint8_t)1, Transport::hops_to(destination.hash()));
-		_object->_prv     = Cryptography::X25519PrivateKey::generate();
 		_object->_sig_prv = Cryptography::Ed25519PrivateKey::generate();
 	}
-	assert(_object->_prv);
 	assert(_object->_sig_prv);
 
-	_object->_pub           = _object->_prv->public_key();
-	assert(_object->_pub);
-	_object->_pub_bytes     = _object->_pub->public_bytes();
-	TRACEF("Link::load_private_key: pub bytes:     %s", _object->_pub_bytes.toHex().c_str());
+	// Link request stamping. When the destination announced a link
+	// request cost (or always-stamping is enabled), key generation is
+	// deferred until a stamped X25519 key carrying that cost has been
+	// mined, matching the reference implementation.
+	double stamp_cost = 0;
+	if (_object->_initiator) {
+		stamp_cost = Identity::recall_link_cost(_object->_destination.hash());
+		if (std::isnan(stamp_cost) && Type::Transport::ALWAYS_STAMP_LRS) {
+			stamp_cost = Transport::stamp_lr_cost();
+		}
+	}
+	_object->_defer_keys = _object->_initiator && Type::Transport::STAMP_LRS && stamp_cost > 0;
+
+	if (!_object->_defer_keys) {
+		_object->_prv = Cryptography::X25519PrivateKey::generate();
+	}
+	assert(_object->_prv || _object->_defer_keys);
+
+	if (_object->_prv) {
+		_object->_pub           = _object->_prv->public_key();
+		assert(_object->_pub);
+		_object->_pub_bytes     = _object->_pub->public_bytes();
+		TRACEF("Link::load_private_key: pub bytes:     %s", _object->_pub_bytes.toHex().c_str());
+	}
 
 	_object->_sig_pub       = _object->_sig_prv->public_key();
 	assert(_object->_sig_pub);
 	_object->_sig_pub_bytes = _object->_sig_pub->public_bytes();
 	TRACEF("Link::load_private_key: sig pub bytes: %s", _object->_sig_pub_bytes.toHex().c_str());
+
+	if (_object->_defer_keys) {
+		_object->_stamp_cost = stamp_cost;
+		_object->_stamp_material = _object->_destination.hash() + _object->_sig_pub_bytes;
+		_object->_stamp_status = 1;
+		if (!Transport::queue_link_stamp(*this)) {
+			ERRORF("Link request stamp queue full, cannot establish link to %s", _object->_destination.toString().c_str());
+			_object->_stamp_status = 3;
+			_object->_teardown_reason = Type::Link::STAMP_FAILURE;
+			_object->_status = Type::Link::CLOSED;
+			link_closed();
+			MEM("Link object created");
+			return;
+		}
+		// the callbacks are part of the constructor contract regardless of
+		// deferral: the link initiates later (once the stamped keys are
+		// mined), and without them the initiator never learns that its link
+		// established
+		if (established_callback) {
+			set_link_established_callback(established_callback);
+		}
+		if (closed_callback) {
+			set_link_closed_callback(closed_callback);
+		}
+		DEBUGF("Deferred link request key generation for %s until stamp is mined", _object->_destination.toString().c_str());
+		MEM("Link object created");
+		return;
+	}
 
 	if (!peer_pub_bytes) {
 		_object->_peer_pub = nullptr;
@@ -202,29 +249,7 @@ Link::Link(const Destination& destination /*= {Type::NONE}*/, Callbacks::establi
 	}
 
 	if (_object->_initiator) {
-		Bytes signalling_bytes;
-		uint16_t nh_hw_mtu = Transport::next_hop_interface_hw_mtu(destination.hash());
-		if (RNS::Reticulum::link_mtu_discovery() && nh_hw_mtu) {
-			signalling_bytes = Link::signalling_bytes(nh_hw_mtu, _object->_mode);
-			DEBUGF("Signalling link MTU of %d for link", nh_hw_mtu);
-		}
-		else {
-			signalling_bytes = Link::signalling_bytes(RNS::Type::Reticulum::MTU, _object->_mode);
-		}
-		TRACEF("Establishing link with mode %d", _object->_mode);
-        //p self.request_data = self.pub_bytes+self.sig_pub_bytes+signalling_bytes
-		_object->_request_data = _object->_pub_bytes + _object->_sig_pub_bytes + signalling_bytes;
-		_object->_packet = Packet(destination, _object->_request_data).packet_type(RNS::Type::Packet::LINKREQUEST);
-		_object->_packet.pack();
-		_object->_establishment_cost += _object->_packet.raw().size();
-		set_link_id(_object->_packet);
-		Transport::register_link(*this);
-		_object->_request_time = OS::time();
-		start_watchdog();
-		_object->_packet.send();
-		had_outbound();
-		DEBUGF("Link request %s sent to %s", _object->_link_id.toHex().c_str(), _object->_destination.toString().c_str());
-		TRACEF("Establishment timeout is %f for link request %s", _object->_establishment_timeout, _object->_link_id.toHex().c_str());
+		initiate();
 	}
 
 	// CBA LINK
@@ -294,11 +319,87 @@ Link::Link(const Destination& destination /*= {Type::NONE}*/, Callbacks::establi
 	return RNS::Identity::truncated_hash(hashable_part);
 }
 
+void Link::initiate() {
+	assert(_object);
+	if (_object->_status != Type::Link::PENDING) return;
+	if (!_object->_prv) return;
+
+	const Destination& destination = _object->_destination;
+	Bytes signalling_bytes;
+	uint16_t nh_hw_mtu = Transport::next_hop_interface_hw_mtu(destination.hash());
+	if (RNS::Reticulum::link_mtu_discovery() && nh_hw_mtu) {
+		signalling_bytes = Link::signalling_bytes(nh_hw_mtu, _object->_mode);
+		DEBUGF("Signalling link MTU of %d for link", nh_hw_mtu);
+	}
+	else {
+		signalling_bytes = Link::signalling_bytes(RNS::Type::Reticulum::MTU, _object->_mode);
+	}
+	TRACEF("Establishing link with mode %d", _object->_mode);
+	//p self.request_data = self.pub_bytes+self.sig_pub_bytes+signalling_bytes
+	_object->_request_data = _object->_pub_bytes + _object->_sig_pub_bytes + signalling_bytes;
+	_object->_packet = Packet(destination, _object->_request_data).packet_type(RNS::Type::Packet::LINKREQUEST);
+	_object->_packet.pack();
+	_object->_establishment_cost += _object->_packet.raw().size();
+	set_link_id(_object->_packet);
+	Transport::register_link(*this);
+	_object->_request_time = OS::time();
+	start_watchdog();
+	_object->_packet.send();
+	had_outbound();
+	DEBUGF("Link request %s sent to %s", _object->_link_id.toHex().c_str(), _object->_destination.toString().c_str());
+	TRACEF("Establishment timeout is %f for link request %s", _object->_establishment_timeout, _object->_link_id.toHex().c_str());
+}
+
+bool Link::set_stamped_keys(const Bytes& prv, const Bytes& pub) {
+	assert(_object);
+	if (_object->_status != Type::Link::PENDING) return false;
+
+	Cryptography::X25519PrivateKey::Ptr key = Cryptography::X25519PrivateKey::from_private_bytes(prv);
+	if (!(key->public_key()->public_bytes() == pub)) {
+		WARNING("Stamped link request key generation mismatch, aborting link establishment");
+		return false;
+	}
+	_object->_prv = key;
+	_object->_prv_bytes = prv;
+	_object->_pub = key->public_key();
+	_object->_pub_bytes = _object->_pub->public_bytes();
+	_object->_stamp_status = 2;
+	return true;
+}
+
+void Link::stamp_failed() {
+	assert(_object);
+	if (_object->_status == Type::Link::CLOSED) return;
+	_object->_teardown_reason = Type::Link::STAMP_FAILURE;
+	_object->_stamp_status = 3;
+	_object->_status = Type::Link::CLOSED;
+	link_closed();
+}
+
+Bytes Link::stamp_material() const { assert(_object); return _object->_stamp_material; }
+double Link::stamp_cost() const { assert(_object); return _object->_stamp_cost; }
+int8_t Link::stamp_status() const { assert(_object); return _object->_stamp_status; }
+
 /*static*/ Link Link::validate_request( const Destination& owner, const Bytes& data, const Packet& packet) {
 	if (data.size() == ECPUBSIZE || data.size() == ECPUBSIZE + LINK_MTU_SIZE) {
 		try {
-			Link link({Type::NONE}, nullptr, nullptr, owner, data.left(ECPUBSIZE/2), data.mid(ECPUBSIZE/2, ECPUBSIZE/2));
+			Bytes peer_pub_bytes = data.left(ECPUBSIZE/2);
+			Bytes peer_sig_pub_bytes = data.mid(ECPUBSIZE/2, ECPUBSIZE/2);
+
+			// The initiator's ephemeral X25519 public key acts as the
+			// link request stamp, mined for the link cost announced by
+			// the destination
+			Bytes stamp_material = owner.hash() + peer_sig_pub_bytes;
+			double stamp_value = Cryptography::Stamps::stamp_value(stamp_material, peer_pub_bytes);
+			if (Type::Transport::LR_STAMPS_ENFORCED && !Cryptography::Stamps::stamp_valid(peer_pub_bytes, owner.link_cost(), stamp_material)) {
+				DEBUGF("Insufficient link request stamp value %f for %s, dropping request", stamp_value, link_id_from_lr_packet(packet).toHex().c_str());
+				return {Type::NONE};
+			}
+
+			Link link({Type::NONE}, nullptr, nullptr, owner, peer_pub_bytes, peer_sig_pub_bytes);
 			link.set_link_id(packet);
+			link._object->_stamp_cost = stamp_value;
+			link._object->_stamp_status = 2;
 
 			if (data.size() == ECPUBSIZE + LINK_MTU_SIZE) {
 				DEBUG("Link request includes MTU signalling"); // TODO: Remove debug
@@ -473,6 +574,7 @@ void Link::validate_proof(const Packet& packet) {
 					_object->_status = Type::Link::ACTIVE;
 					_object->_activated_at = OS::time();
 					_object->_last_proof = _object->_activated_at;
+					update_keepalive();
 					Transport::activate_link(*this);
 					VERBOSEF("Link %s established with %s, RTT is %.3f s", toString().c_str(), _object->_destination.toString().c_str(), OS::round(_object->_rtt, 3));
 					
@@ -636,6 +738,7 @@ void Link::rtt_packet(const Packet& packet) {
 			_object->_rtt = std::max(measured_rtt, rtt);
 			_object->_status = Type::Link::ACTIVE;
 			_object->_activated_at = OS::time();
+			update_keepalive();
 
 			//p if _object->_rtt != None and _object->_establishment_cost != None and _object->_rtt > 0 and _object->_establishment_cost > 0:
 			if (_object->_rtt != 0.0 && _object->_establishment_cost != 0.0 && _object->_rtt > 0 and _object->_establishment_cost > 0) {
@@ -780,6 +883,9 @@ void Link::had_outbound(bool is_keepalive /*= false*/) {
 	if (!is_keepalive) {
 		_object->_last_data = _object->_last_outbound;
 	}
+	else {
+		_object->_last_keepalive = _object->_last_outbound;
+	}
 }
 
 /*
@@ -883,86 +989,86 @@ void Link::tick_resources() {
 	for (auto& r : outgoing) r.__watchdog_job();
 }
 
-// CBA TODO Implement watchdog
+// No thread: Transport::jobs() calls __watchdog_job() for each link.
 void Link::start_watchdog() {
-	//z thread = threading.Thread(target=_object->___watchdog_job)
-	//z thread.daemon = True
-	//z thread.start()
 }
 
-/*p TODO
-
+// One pass of the reference watchdog loop (Link.__watchdog_job() in RNS).
+// The reference sleeps between passes; here each pass checks the time
+// instead, so the sleep times become deadlines.
 void Link::__watchdog_job() {
 	assert(_object);
-	while not _object->_status == Type::Link::CLOSED:
-		while (_object->_watchdog_lock):
-			rtt_wait = 0.025
-			if hasattr(self, "rtt") and _object->_rtt:
-				rtt_wait = _object->_rtt
+	if (_object->_watchdog_lock) {
+		return;
+	}
+	const double now = OS::time();
+	switch (_object->_status) {
+		case Type::Link::PENDING:
+		case Type::Link::HANDSHAKE:
+		{
+			if (now >= _object->_request_time + _object->_establishment_timeout) {
+				if (_object->_status == Type::Link::PENDING) {
+					VERBOSE("Link establishment timed out");
+				}
+				else if (_object->_initiator) {
+					DEBUG("Timeout waiting for link request proof");
+				}
+				else {
+					DEBUG("Timeout waiting for RTT packet from link initiator");
+				}
+				_object->_status = Type::Link::CLOSED;
+				_object->_teardown_reason = Type::Link::TIMEOUT;
+				link_closed();
+			}
+			break;
+		}
+		case Type::Link::ACTIVE:
+		{
+			//p last_inbound = max(max(self.last_inbound, self.last_proof), activated_at)
+			const double last_inbound = std::max(std::max(_object->_last_inbound, _object->_last_proof), _object->_activated_at);
+			//p if now >= last_inbound + self.keepalive:
+			if (now >= last_inbound + _object->_keepalive) {
+				//p if self.initiator and now >= self.last_keepalive + self.keepalive:
+				if (_object->_initiator && now >= _object->_last_keepalive + _object->_keepalive) {
+					send_keepalive();
+				}
+				//p if time.time() >= last_inbound + self.stale_time:
+				if (now >= last_inbound + _object->_stale_time) {
+					_object->_status = Type::Link::STALE;
+				}
+			}
+			break;
+		}
+		case Type::Link::STALE:
+		{
+			// The reference sleeps rtt*keepalive_timeout_factor + STALE_GRACE
+			// after marking the link stale, capped at WATCHDOG_MAX_SLEEP, then
+			// closes it unless inbound traffic made it active again. The link
+			// went stale at last_inbound + stale_time.
+			const double last_inbound = std::max(std::max(_object->_last_inbound, _object->_last_proof), _object->_activated_at);
+			const double grace = std::min(_object->_rtt * _object->_keepalive_timeout_factor + Type::Link::STALE_GRACE, (double)Type::Link::WATCHDOG_MAX_SLEEP);
+			if (now >= last_inbound + _object->_stale_time + grace) {
+				//p self.__teardown_packet()
+				Packet(*this, _object->_link_id).context(Type::Packet::LINKCLOSE).send();
+				had_outbound();
+				_object->_status = Type::Link::CLOSED;
+				_object->_teardown_reason = Type::Link::TIMEOUT;
+				link_closed();
+			}
+			break;
+		}
+		default:
+			break;
+	}
+}
 
-			sleep(max(rtt_wait, 0.025))
-
-		if not _object->_status == Type::Link::CLOSED:
-			# Link was initiated, but no response
-			# from destination yet
-			if _object->_status == PENDING:
-				next_check = _object->_request_time + _object->_establishment_timeout
-				sleep_time = next_check - OS::time()
-				if OS::time() >= _object->_request_time + _object->_establishment_timeout:
-					RNS.log("Link establishment timed out", RNS.LOG_VERBOSE)
-					_object->_status = Type::Link::CLOSED
-					_object->_teardown_reason = TIMEOUT
-					link_closed()
-					sleep_time = 0.001
-
-			elif _object->_status == Type::Link::HANDSHAKE:
-				next_check = _object->_request_time + _object->_establishment_timeout
-				sleep_time = next_check - OS::time()
-				if OS::time() >= _object->_request_time + _object->_establishment_timeout:
-					_object->_status = Type::Link::CLOSED
-					_object->_teardown_reason = TIMEOUT
-					link_closed()
-					sleep_time = 0.001
-
-					if _object->_initiator:
-						RNS.log("Timeout waiting for link request proof", RNS.LOG_DEBUG)
-					else:
-						RNS.log("Timeout waiting for RTT packet from link initiator", RNS.LOG_DEBUG)
-
-			elif _object->_status == Type::Link::ACTIVE:
-				activated_at = _object->_activated_at if _object->_activated_at != None else 0
-				last_inbound = max(max(_object->_last_inbound, _object->_last_proof), activated_at)
-
-				if OS::time() >= last_inbound + _object->_keepalive:
-					if _object->_initiator:
-						send_keepalive()
-
-					if OS::time() >= last_inbound + _object->_stale_time:
-						sleep_time = _object->_rtt * _object->_keepalive_timeout_factor + STALE_GRACE
-						_object->_status = STALE
-					else:
-						sleep_time = _object->_keepalive
-				
-				else:
-					sleep_time = (last_inbound + _object->_keepalive) - OS::time()
-
-			elif _object->_status == STALE:
-				sleep_time = 0.001
-				_object->_status = Type::Link::CLOSED
-				_object->_teardown_reason = TIMEOUT
-				link_closed()
-
-
-			if sleep_time == 0:
-				RNS.log("Warning! Link watchdog sleep time of 0!", RNS.LOG_ERROR)
-			if sleep_time == None or sleep_time < 0:
-				RNS.log("Timing error! Tearing down link "+str(self)+" now.", RNS.LOG_ERROR)
-				teardown()
-				sleep_time = 0.1
-
-			sleep(sleep_time)
-
-*/
+void Link::update_keepalive() {
+	assert(_object);
+	//p self.keepalive = max(min(self.rtt*(Link.KEEPALIVE_MAX/Link.KEEPALIVE_MAX_RTT), Link.KEEPALIVE_MAX), Link.KEEPALIVE_MIN)
+	const double keepalive = _object->_rtt * (Type::Link::KEEPALIVE_MAX / Type::Link::KEEPALIVE_MAX_RTT);
+	_object->_keepalive = (uint16_t)std::max(std::min(keepalive, (double)Type::Link::KEEPALIVE_MAX), (double)Type::Link::KEEPALIVE_MIN);
+	_object->_stale_time = _object->_keepalive * Type::Link::STALE_FACTOR;
+}
 
 void Link::send_keepalive() {
 	assert(_object);
@@ -1271,15 +1377,17 @@ void Link::receive(const Packet& packet) {
 							//p request_id = unpacked_response[0]
 							//p response_data = unpacked_response[1]
                             //p transfer_size = len(umsgpack.packb(response_data))-2
-							MsgPack::Unpacker unpacker;
-							unpacker.feed(packed_response.data(), packed_response.size());
-							MsgPack::bin_t<uint8_t> request_id;
-							MsgPack::bin_t<uint8_t> response_data;
-							unpacker.from_array(request_id, response_data);
-							MsgPack::Packer packer;
-							packer.serialize(response_data);
-							size_t transfer_size = packer.size() - 2;
-							handle_response(Bytes(request_id.data(), request_id.size()), Bytes(response_data.data(), response_data.size()), transfer_size, transfer_size);
+							Bytes request_id;
+							Bytes response_data;
+							// Splice, as response_resource_concluded() does: response_data
+							// is the raw msgpack of the response, whatever its type.
+							if (unpack_response_envelope(packed_response, request_id, response_data)) {
+								size_t transfer_size = response_data.size() > 2 ? response_data.size() - 2 : 0;
+								handle_response(request_id, response_data, transfer_size, transfer_size);
+							}
+							else {
+								DEBUG("Failed to parse incoming response packet envelope");
+							}
 						}
 					}
 					catch (const std::exception& e) {
@@ -1845,6 +1953,11 @@ void Link::request_time(double time) {
 void Link::last_inbound(double time) {
 	assert(_object);
 	_object->_last_inbound = time;
+}
+
+void Link::last_proof(double time) {
+	assert(_object);
+	_object->_last_proof = time;
 }
 
 void Link::last_outbound(double time) {
