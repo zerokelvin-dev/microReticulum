@@ -62,7 +62,7 @@ using namespace RNS::Utilities;
 #endif
 /*static*/ Persistence::KnownDestinations Identity::_known_destinations(Identity::_known_store);
 
-#if defined(RNS_USE_FS) && RNS_PERSIST_KNOWN_DESTINATIONS
+#if defined(RNS_USE_FS) && RNS_PERSIST_STAMPS
 /*static*/ Persistence::StampStore Identity::_stamp_store(RNS_DESTINATION_STAMPS_SEGMENT_SIZE, RNS_DESTINATION_STAMPS_SEGMENT_COUNT);
 #else
 /*static*/ Persistence::StampStore Identity::_stamp_store;
