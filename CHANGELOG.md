@@ -18,6 +18,7 @@
 ### Cryptography
 
 * Added the `Cryptography::Stamps` module implementing the RNS fixed-point (8.8 TAB grid) stamp cost machinery: `target_from_cost`, `stamp_value`, `stamp_valid`, `mine_stamp` and `mine_stamped_key`, cross-validated against Python RNS 1.6.2 reference vectors.
+* Added `Cryptography::SHA256Prefix`, which hashes a fixed prefix once and then many suffixes. `mine_stamp` uses it, which halves the SHA-256 work per announce stamp candidate. A port that replaces `Hashes.cpp` has to provide it.
 
 ### Persistence
 
