@@ -26,6 +26,9 @@ static RNS::Bytes stamp_after_start(const RNS::Bytes& hash) {
 }
 
 void testTransportDestinationsKeepTheirStamps() {
+#if !RNS_PERSIST_STAMPS
+	TEST_IGNORE_MESSAGE("built with RNS_PERSIST_STAMPS=0");
+#else
 	RNS::Transport::set_stamp_values(COST, 0, 0, COST, 0);
 
 	RNS::Identity identity;
@@ -57,6 +60,7 @@ void testTransportDestinationsKeepTheirStamps() {
 
 	TEST_ASSERT_EQUAL_STRING_MESSAGE(stamps[1].toHex().c_str(), stamp_after_start(hashes[1]).toHex().c_str(), "rnstransport.probe");
 	TEST_ASSERT_EQUAL_STRING_MESSAGE(stamps[0].toHex().c_str(), stamp_after_start(hashes[0]).toHex().c_str(), "rnstransport.remote.management");
+#endif
 }
 
 void setUp(void) {}

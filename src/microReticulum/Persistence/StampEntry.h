@@ -18,7 +18,7 @@
 #include "../Type.h"
 #include "../Utilities/Memory.h"
 
-#if defined(RNS_USE_FS) && RNS_PERSIST_KNOWN_DESTINATIONS
+#if defined(RNS_USE_FS) && RNS_PERSIST_STAMPS
 #include <microStore/FileStore.h>
 #else
 #include <microStore/HeapStore.h>
@@ -58,7 +58,7 @@ public:
 #endif
 };
 
-#if defined(RNS_USE_FS) && RNS_PERSIST_KNOWN_DESTINATIONS
+#if defined(RNS_USE_FS) && RNS_PERSIST_STAMPS
 using StampStore = microStore::BasicFileStore<Utilities::Memory::ContainerAllocator<uint8_t>>;
 #else
 using StampStore = microStore::BasicHeapStore<Utilities::Memory::ContainerAllocator<uint8_t>>;
