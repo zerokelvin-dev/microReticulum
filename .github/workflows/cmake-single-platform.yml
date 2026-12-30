@@ -9,10 +9,19 @@ on:
 
 jobs:
   test:
+    name: test (${{ matrix.env }}${{ matrix.flags && format(', {0}', matrix.flags) }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
         env: [native, native14, native17, native20]
+        flags: [""]
+        include:
+          - env: native
+            flags: -DRNS_PERSIST_STAMPS=0
+          - env: native
+            flags: -DRNS_PERSIST_KNOWN_DESTINATIONS=0
+    env:
+      PLATFORMIO_BUILD_FLAGS: ${{ matrix.flags }}
 
     steps:
       - uses: actions/checkout@v4
