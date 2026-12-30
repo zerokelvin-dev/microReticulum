@@ -87,6 +87,13 @@
 #define RNS_PERSIST_KNOWN_DESTINATIONS 1
 #endif
 
+// RNS_PERSIST_STAMPS enabled by default, also when known destinations are not
+// persisted: it is one small record per local destination, and losing it means
+// mining the announce stamp again after every restart
+#ifndef RNS_PERSIST_STAMPS
+#define RNS_PERSIST_STAMPS 1
+#endif
+
 // RNS_PERSIST_HASHLIST enabled by default
 #ifndef RNS_PERSIST_HASHLIST
 #define RNS_PERSIST_HASHLIST 1

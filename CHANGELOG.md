@@ -22,7 +22,7 @@
 
 ### Persistence
 
-* Added persistence of mined destination announce stamps under `stamps/`, so a restart does not re-mine the proof-of-work. Persistence follows the `RNS_PERSIST_KNOWN_DESTINATIONS` gate and stamps are re-validated against the required cost on load.
+* Added persistence of mined destination announce stamps under `stamps/`, so a restart does not re-mine the proof-of-work. The `RNS_PERSIST_STAMPS` build option (on by default) controls it, independently of `RNS_PERSIST_KNOWN_DESTINATIONS`, and stamps are re-validated against the required cost on load.
 ## Changed
 
 ### Link

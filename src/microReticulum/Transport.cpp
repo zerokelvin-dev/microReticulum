@@ -269,7 +269,7 @@ DestinationEntry empty_destination_entry;
 	_packet_hash_store.set_max_recs(_hashlist_maxsize);
 	_discovery_pr_tags.max_size(_max_pr_tags);
 
-#if defined(RNS_USE_FS) && RNS_PERSIST_KNOWN_DESTINATIONS
+#if defined(RNS_USE_FS) && RNS_PERSIST_STAMPS
 	// Initialize the destination stamp store regardless of transport
 	// mode: leaf nodes announce too, and re-mining announce stamps
 	// after every boot is far more costly than persisting them.
@@ -284,7 +284,7 @@ DestinationEntry empty_destination_entry;
 		Identity::_stamp_store.init(Utilities::OS::get_filesystem(), "./stamps/", false,
 			RNS_DESTINATION_STAMPS_SEGMENT_SIZE, RNS_DESTINATION_STAMPS_SEGMENT_COUNT);
 	}
-#endif // RNS_USE_FS && RNS_PERSIST_KNOWN_DESTINATIONS
+#endif // RNS_USE_FS && RNS_PERSIST_STAMPS
 
 	try {
 		// Initialize time-based variables *after* time offset update
