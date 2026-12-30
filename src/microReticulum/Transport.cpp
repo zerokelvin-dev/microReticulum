@@ -142,6 +142,9 @@ using namespace RNS::Persistence;
 // Maximum number of concurrently queued proof-of-work stamp jobs
 static const size_t STAMP_JOBS_MAX = 16;
 
+// One in this many mining ticks goes to announces before path and link requests
+static const uint8_t STAMP_ANNOUNCE_TURN = 8;
+
 // Maximum number of cached path request stamps
 static const size_t PR_STAMP_CACHE_MAX = 64;
 
@@ -554,9 +557,18 @@ DestinationEntry empty_destination_entry;
 				if (!_stamp_jobs.empty()) {
 					uint64_t deadline = OS::ltime() + (budget_ms ? budget_ms : Type::Transport::STAMP_BUDGET);
 					std::function<bool()> should_stop = [deadline]() { return OS::ltime() > deadline; };
-					// An unfinished job uses up the tick, so path and link
-					// requests, which time out, go before announces
-					std::stable_partition(_stamp_jobs.begin(), _stamp_jobs.end(), [](const StampJob& job) { return job._timeout > 0; });
+					// An unfinished job uses up the tick, so the order decides
+					// who gets mined. Jobs with a deadline (path and link
+					// requests) go first, because they time out. Announces have
+					// none, so every few ticks they go first instead, or a
+					// steady stream of requests would hold them up forever.
+					static uint8_t tick = 0;
+					const bool deadlines_first = (++tick % STAMP_ANNOUNCE_TURN) != 0;
+					auto goes_first = [deadlines_first](const StampJob& job) { return (job._timeout > 0) == deadlines_first; };
+					// stable_partition may allocate, so skip it when in order
+					if (!std::is_partitioned(_stamp_jobs.begin(), _stamp_jobs.end(), goes_first)) {
+						std::stable_partition(_stamp_jobs.begin(), _stamp_jobs.end(), goes_first);
+					}
 					for (auto iter = _stamp_jobs.begin(); iter != _stamp_jobs.end(); ) {
 						StampJob& job = *iter;
 
