@@ -64,6 +64,26 @@ void testForwardedPathRequestKeepsItsStamp() {
 	TEST_ASSERT_EQUAL_STRING_MESSAGE(stamp.toHex().c_str(), forwarded.right(RNS::Type::Identity::STAMPLENGTH).toHex().c_str(), "stamp passed on");
 }
 
+// An announce stamp can take many minutes to mine on a microcontroller. A path
+// request queued behind it times out after seconds, so it has to go first.
+void testPathRequestIsMinedBeforeAnnounce() {
+	// An announce stamp that is never found, and about 16,000 candidates for
+	// the path request
+	RNS::Transport::set_stamp_values(200, 14, 0, COST, COST);
+
+	RecordingInterface* recorder = new RecordingInterface("recorder");
+	RNS::Interface interface(recorder);
+	RNS::Transport::register_interface(interface);
+
+	RNS::Destination destination(RNS::Identity(), RNS::Type::Destination::IN, RNS::Type::Destination::SINGLE, "test", "priority");
+	destination.announce();
+	RNS::Transport::request_path(RNS::Cryptography::random(16));
+	TEST_ASSERT_EQUAL_MESSAGE(0, recorder->sent.size(), "nothing sent before mining");
+
+	for (int i = 0; i < 10 && recorder->sent.empty(); ++i) RNS::Transport::stamp_tick(200);
+	TEST_ASSERT_EQUAL_MESSAGE(1, recorder->sent.size(), "path request sent while the announce is mined");
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -78,5 +98,6 @@ int main(void) {
 
 	UNITY_BEGIN();
 	RUN_TEST(testForwardedPathRequestKeepsItsStamp);
+	RUN_TEST(testPathRequestIsMinedBeforeAnnounce);
 	return UNITY_END();
 }
